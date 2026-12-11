@@ -1,11 +1,432 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Document</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Barbie 2048 – Think Pink. Play Smart.</title>
+<!-- Optional fonts: the game falls back to system fonts if they fail to load -->
+<link href="https://fonts.googleapis.com/css2?family=Pacifico&family=Poppins:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+/* ============ THEME TOKENS ============ */
+:root{
+  --hot:#FF1493; --pink:#FF69B4; --light:#FFC0CB; --lav:#D8B4FE; --purple:#8A2BE2;
+  --bg1:#ffe3f1; --bg2:#f3dcff; --bg3:#ffd1e8;
+  --glass:rgba(255,255,255,.55); --glass-b:rgba(255,255,255,.85);
+  --text:#7a1553; --muted:#a2467d; --cell:rgba(255,105,180,.22); --board:rgba(255,255,255,.5);
+  --s:min(92vw,440px);            /* board size */
+  --g:calc(var(--s)*.03);         /* gap */
+  --c:calc((var(--s) - var(--g)*5)/4); /* cell size */
+  --head:'Pacifico','Brush Script MT',cursive; --body:'Poppins','Segoe UI',system-ui,sans-serif;
+}
+body[data-theme=dark]{
+  --bg1:#2a0a3d; --bg2:#4a0f4f; --bg3:#1d0630;
+  --glass:rgba(60,15,80,.55); --glass-b:rgba(255,105,180,.35);
+  --text:#ffd6ec; --muted:#e6a6d0; --cell:rgba(255,255,255,.1); --board:rgba(40,8,60,.6);
+}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{min-height:100%;overflow-x:hidden}
+body{font-family:var(--body);color:var(--text);
+  background:linear-gradient(135deg,var(--bg1),var(--bg2) 50%,var(--bg3));background-attachment:fixed;
+  transition:background .5s;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+button{font-family:inherit;cursor:pointer;border:0}
+button:focus-visible{outline:3px solid var(--purple);outline-offset:2px}
+
+/* ============ BACKGROUND SPARKLES ============ */
+#fx{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:0}
+#fx span{position:absolute;bottom:-40px;animation:rise linear infinite;opacity:.0}
+@keyframes rise{10%{opacity:.8}90%{opacity:.6}100%{transform:translateY(-115vh) rotate(360deg);opacity:0}}
+
+/* ============ LAYOUT ============ */
+.page{position:relative;z-index:1;max-width:1100px;margin:0 auto;padding:16px 12px 28px;
+  display:grid;grid-template-columns:1fr var(--s) 1fr;gap:18px;align-items:start;justify-content:center}
+.page>*{grid-row:1}.page>.side:first-child{grid-column:1}.page>.side:last-child{grid-column:3}
+.main{grid-column:2;width:var(--s);display:flex;flex-direction:column;gap:12px}
+.side{display:flex;justify-content:center;padding-top:90px;animation:sway 5s ease-in-out infinite alternate}
+.side svg{width:100%;max-width:200px;filter:drop-shadow(0 10px 18px rgba(255,20,147,.35))}
+@keyframes sway{to{transform:translateY(-10px) rotate(2deg)}}
+@media(max-width:900px){.page{display:block}.main{margin:0 auto}.side{display:none}}
+
+/* ============ HEADER ============ */
+header{text-align:center}
+.crown{width:64px;height:40px;animation:bob 3s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(-5px) rotate(-4deg)}}
+h1{font-family:var(--head);font-weight:400;font-size:clamp(2.4rem,11vw,3.6rem);line-height:1.1;
+  background:linear-gradient(90deg,var(--hot),var(--purple),var(--pink),var(--hot));background-size:250% 100%;
+  -webkit-background-clip:text;background-clip:text;color:transparent;animation:shine 6s linear infinite;
+  filter:drop-shadow(0 3px 0 rgba(255,255,255,.7))}
+@keyframes shine{to{background-position:250% 0}}
+.sub{font-weight:700;font-size:.95rem;color:var(--muted);margin-top:2px}
+
+/* ============ PANELS (glassmorphism) ============ */
+.glass{background:var(--glass);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  border:1.5px solid var(--glass-b);border-radius:22px;box-shadow:0 10px 30px rgba(255,20,147,.18)}
+.bar{display:flex;gap:10px;align-items:stretch}
+.stat{flex:1;padding:8px 10px;text-align:center;position:relative}
+.stat small{display:block;font-size:.7rem;font-weight:700;letter-spacing:.06em;color:var(--muted)}
+.stat b{font-size:1.6rem;font-weight:800}
+.plus{position:absolute;left:50%;top:6px;font-weight:800;color:var(--hot);animation:float .7s forwards;pointer-events:none}
+@keyframes float{to{transform:translateY(-34px);opacity:0}}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+.btn{flex:1;min-height:46px;padding:10px 14px;border-radius:16px;font-weight:700;font-size:.95rem;color:#fff;
+  background:linear-gradient(135deg,var(--hot),var(--purple));box-shadow:0 6px 14px rgba(138,43,226,.35);
+  transition:transform .15s,box-shadow .15s,opacity .2s}
+.btn:hover{transform:translateY(-2px)}.btn:active{transform:scale(.95)}
+.btn.alt{background:linear-gradient(135deg,var(--pink),var(--lav))}
+.btn.icon{flex:0 0 46px;padding:0;font-size:1.2rem}
+.btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
+
+/* ============ BOARD & TILES ============ */
+.board-wrap{position:relative;width:var(--s);height:var(--s);touch-action:none}
+.board{position:absolute;inset:0;border-radius:26px;padding:var(--g);background:var(--board);
+  border:2px solid var(--glass-b);box-shadow:0 14px 40px rgba(255,20,147,.3),inset 0 0 30px rgba(255,255,255,.4);
+  display:grid;grid-template:repeat(4,1fr)/repeat(4,1fr);gap:var(--g)}
+.cell{border-radius:16px;background:var(--cell)}
+.tiles{position:absolute;inset:0}
+.tile{position:absolute;left:0;top:0;width:var(--c);height:var(--c);z-index:2;
+  transform:translate(calc(var(--g) + var(--x)*(var(--c) + var(--g))),calc(var(--g) + var(--y)*(var(--c) + var(--g))));
+  transition:transform .12s ease-out}
+.tile.dying{z-index:1}
+.tile i{position:absolute;inset:0;border-radius:16px;display:flex;align-items:center;justify-content:center;
+  font-style:normal;font-weight:800;font-size:calc(var(--c)*.46);color:#fff;
+  text-shadow:0 2px 4px rgba(120,0,80,.35);box-shadow:0 4px 10px rgba(255,20,147,.25)}
+.tile.new i{animation:appear .22s .1s backwards}
+.tile.pop i{animation:pop .24s .08s}
+@keyframes appear{from{transform:scale(0);opacity:0}}
+@keyframes pop{50%{transform:scale(1.22)}}
+/* number colours: pink -> purple -> gold-pink */
+.v2 i{background:#ffe4f1;color:#b0306f;text-shadow:none}
+.v4 i{background:#ffd1e8;color:#b0306f;text-shadow:none}
+.v8 i{background:#ffb3d9}
+.v16 i{background:#ff8cc6}
+.v32 i{background:#ff69b4}
+.v64 i{background:#ff2e9b}
+.v128 i{background:#e879f9;font-size:calc(var(--c)*.38);box-shadow:0 0 16px 3px rgba(232,121,249,.7)}
+.v256 i{background:#c48bf7;font-size:calc(var(--c)*.38);box-shadow:0 0 18px 4px rgba(196,139,247,.8)}
+.v512 i{background:#a55cf0;font-size:calc(var(--c)*.38);box-shadow:0 0 20px 5px rgba(165,92,240,.85)}
+.v1024 i{background:#8A2BE2;font-size:calc(var(--c)*.3);box-shadow:0 0 24px 6px rgba(138,43,226,.9)}
+.v2048 i{background:linear-gradient(135deg,#ffd76a,#ff9ccf 55%,#ff1493);font-size:calc(var(--c)*.3);
+  border:2px solid #fff;animation:gold 1.4s ease-in-out infinite alternate}
+.v2048 i::after{content:"✦";position:absolute;top:4px;right:8px;font-size:.9rem;color:#fff}
+@keyframes gold{from{box-shadow:0 0 18px 4px rgba(255,215,106,.8)}to{box-shadow:0 0 34px 12px rgba(255,20,147,.8)}}
+.vbig i{background:linear-gradient(135deg,#4b0082,#ff1493);font-size:calc(var(--c)*.26);box-shadow:0 0 26px 8px rgba(255,20,147,.8)}
+
+/* ============ OVERLAY (win / game over) ============ */
+.overlay{position:absolute;inset:0;z-index:5;border-radius:26px;display:none;flex-direction:column;
+  align-items:center;justify-content:center;gap:10px;text-align:center;padding:20px;
+  background:rgba(255,200,230,.78);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+body[data-theme=dark] .overlay{background:rgba(40,5,60,.82)}
+.overlay.show{display:flex;animation:appear .35s}
+.overlay h2{font-family:var(--head);font-weight:400;font-size:2.2rem;color:var(--hot)}
+.overlay p{font-weight:700}
+.overlay .btn{flex:none;min-width:180px}
+
+/* ============ INFO ============ */
+.msg{padding:10px 14px;text-align:center;font-weight:700;min-height:46px;display:flex;align-items:center;justify-content:center}
+.how{padding:14px 18px;font-size:.92rem;line-height:1.55}
+.how h3{font-family:var(--head);font-weight:400;font-size:1.4rem;color:var(--hot);margin-bottom:4px}
+.how ul{padding-left:20px}
+.deco{display:flex;justify-content:center;gap:14px;opacity:.9}
+.deco svg{width:34px;height:34px;animation:bob 3s ease-in-out infinite}
+.deco svg:nth-child(2n){animation-delay:.6s}.deco svg:nth-child(3n){animation-delay:1.2s}
+footer{text-align:center;font-size:.8rem;color:var(--muted)}
+@media(max-width:420px){.btn{font-size:.85rem;padding:8px}.stat b{font-size:1.3rem}}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01s!important;animation-iteration-count:1!important;transition:none!important}}
+</style>
 </head>
-<body>
-    
+<body data-theme="light">
+
+<!-- Reusable original SVG decorations -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="gp" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF69B4"/><stop offset="1" stop-color="#FF1493"/></linearGradient>
+    <linearGradient id="gv" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#D8B4FE"/><stop offset="1" stop-color="#8A2BE2"/></linearGradient>
+    <linearGradient id="gg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe27a"/><stop offset="1" stop-color="#ffb03a"/></linearGradient>
+    <symbol id="bow" viewBox="0 0 64 40"><path d="M32 20C22 4 4 2 4 14s14 22 28 6zM32 20C42 4 60 2 60 14S46 36 32 20z" fill="url(#gp)" stroke="#fff" stroke-width="2"/><circle cx="32" cy="20" r="6" fill="url(#gv)" stroke="#fff" stroke-width="2"/></symbol>
+    <symbol id="diamond" viewBox="0 0 40 40"><path d="M8 14l5-8h14l5 8-12 20z" fill="url(#gv)" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><path d="M8 14h24M16 6l4 8 4-8M20 34l-4-20M20 34l4-20" stroke="#fff" stroke-width="1.3" fill="none"/></symbol>
+    <symbol id="star" viewBox="0 0 40 40"><path d="M20 3l4.8 11.7L37 16l-9.4 8.2L30.5 37 20 30.3 9.5 37l2.9-12.8L3 16l12.2-1.3z" fill="url(#gg)" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></symbol>
+    <symbol id="heart" viewBox="0 0 40 40"><path d="M20 35C4 24 4 10 13 8c4-1 7 2 7 5 0-3 3-6 7-5 9 2 9 16-7 27z" fill="url(#gp)" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></symbol>
+    <symbol id="butterfly" viewBox="0 0 40 40"><path d="M20 20C12 4 2 6 4 16s10 8 16 4zM20 20C28 4 38 6 36 16s-10 8-16 4zM20 20C10 22 8 36 15 35s5-9 5-15zM20 20c10 2 12 16 5 15s-5-9-5-15z" fill="url(#gv)" stroke="#fff" stroke-width="1.5"/><path d="M20 12v18" stroke="#8A2BE2" stroke-width="2" stroke-linecap="round"/></symbol>
+    <!-- original fashion-doll illustration: gown + hair, no copyrighted artwork -->
+    <symbol id="gown" viewBox="0 0 200 400">
+      <path d="M100 18c-34 0-48 30-44 70 3 30-6 52-18 66 24 4 42-4 52-20 10 16 28 24 52 20-12-14-21-36-18-66 4-40-10-70-44-70z" fill="#c9826a"/>
+      <circle cx="100" cy="62" r="26" fill="#ffe0cf"/>
+      <path d="M74 56c14-2 30-12 36-26 8 12 14 20 18 26-6-24-22-34-38-32s-24 14-16 32z" fill="#e8b66a"/>
+      <path d="M92 66q8 6 16 0" stroke="#d6336c" stroke-width="3" fill="none" stroke-linecap="round"/>
+      <circle cx="91" cy="58" r="2.3" fill="#5a2a4a"/><circle cx="109" cy="58" r="2.3" fill="#5a2a4a"/>
+      <rect x="92" y="86" width="16" height="16" fill="#ffe0cf"/>
+      <path d="M78 102h44l-6 74H84z" fill="url(#gp)" stroke="#fff" stroke-width="2"/>
+      <path d="M84 176h32L176 384H24z" fill="url(#gp)" stroke="#fff" stroke-width="2"/>
+      <path d="M100 176L70 384M100 176l30 208M100 176L40 384M100 176l60 208" stroke="#fff" stroke-opacity=".45" stroke-width="2"/>
+      <rect x="82" y="172" width="36" height="10" rx="5" fill="url(#gv)" stroke="#fff" stroke-width="2"/>
+      <path d="M78 104c-14 20-22 50-26 78M122 104c14 20 22 50 26 78" stroke="#ffe0cf" stroke-width="9" fill="none" stroke-linecap="round"/>
+      <use href="#diamond" x="90" y="104" width="20" height="20"/>
+      <use href="#star" x="40" y="330" width="22" height="22"/><use href="#star" x="136" y="300" width="18" height="18"/>
+    </symbol>
+  </defs>
+</svg>
+
+<div id="fx" aria-hidden="true"></div>
+
+<div class="page">
+  <aside class="side" aria-hidden="true"><svg viewBox="0 0 200 400"><use href="#gown"/></svg></aside>
+
+  <main class="main">
+    <header>
+      <svg class="crown" viewBox="0 0 64 40" aria-hidden="true"><use href="#bow"/></svg>
+      <h1>BARBIE 2048</h1>
+      <p class="sub">Think Pink. Play Smart. Reach 2048!</p>
+    </header>
+
+    <section class="bar">
+      <div class="glass stat"><small>SCORE</small><b id="score">0</b></div>
+      <div class="glass stat"><small>BEST</small><b id="best">0</b></div>
+    </section>
+
+    <section class="btns">
+      <button class="btn" id="newBtn">✨ New Game</button>
+      <button class="btn alt" id="undoBtn" disabled>↩ Undo</button>
+      <button class="btn alt icon" id="soundBtn" aria-label="Toggle sound" title="Sound">🔊</button>
+      <button class="btn alt icon" id="themeBtn" aria-label="Toggle theme" title="Theme">🌙</button>
+    </section>
+
+    <div class="board-wrap" id="wrap">
+      <div class="board" id="board"></div>
+      <div class="tiles" id="tiles"></div>
+      <div class="overlay" id="overlay">
+        <h2 id="ovTitle"></h2><p id="ovText"></p>
+        <button class="btn" id="ovKeep">Keep Going 💖</button>
+        <button class="btn alt" id="ovNew">New Game</button>
+      </div>
+    </div>
+
+    <div class="glass msg" id="msg">Let's make it fabulous! 💅</div>
+
+    <section class="glass how">
+      <h3>How to Play</h3>
+      <ul>
+        <li>Slide tiles with the <b>arrow keys</b> or <b>W A S D</b>, or <b>swipe</b> on your phone.</li>
+        <li>When two tiles with the same number touch, they merge into one!</li>
+        <li>Reach the glowing <b>2048</b> tile to win. Use <b>Undo</b> to take back your last move.</li>
+      </ul>
+    </section>
+
+    <div class="deco" aria-hidden="true">
+      <svg viewBox="0 0 40 40"><use href="#heart"/></svg><svg viewBox="0 0 40 40"><use href="#diamond"/></svg>
+      <svg viewBox="0 0 40 40"><use href="#butterfly"/></svg><svg viewBox="0 0 40 40"><use href="#star"/></svg>
+      <svg viewBox="0 0 40 40"><use href="#heart"/></svg>
+    </div>
+    <footer>A fan-made game with original artwork · Not affiliated with any doll brand</footer>
+  </main>
+
+  <aside class="side" aria-hidden="true" style="animation-delay:-2.5s"><svg viewBox="0 0 200 400" style="transform:scaleX(-1)"><use href="#gown"/></svg></aside>
+</div>
+
+<script>
+(() => {
+  'use strict';
+  /* ---------- Helpers: safe storage (works even if localStorage is blocked) ---------- */
+  const store = {
+    get(k, d){ try { const v = localStorage.getItem(k); return v === null ? d : v; } catch(e){ return d; } },
+    set(k, v){ try { localStorage.setItem(k, v); } catch(e){} }
+  };
+  const $ = id => document.getElementById(id);
+  const N = 4;
+
+  /* ---------- State ---------- */
+  let tiles = [];          // live tile objects {id,v,x,y,el,dying}
+  let score = 0, best = +store.get('b2048-best', 0);
+  let won = false, keepGoing = false, over = false, busy = false;
+  let prev = null;         // single-step undo snapshot
+  let uid = 0;
+  let soundOn = store.get('b2048-sound', '1') === '1';
+
+  const tilesEl = $('tiles');
+
+  /* ---------- Build empty board cells ---------- */
+  for (let i = 0; i < 16; i++) { const c = document.createElement('div'); c.className = 'cell'; $('board').appendChild(c); }
+
+  /* ---------- Sound (tiny WebAudio blips, created only after first interaction) ---------- */
+  let ac = null;
+  function blip(freq, dur = .1, type = 'sine', vol = .08, when = 0){
+    if (!soundOn) return;
+    try {
+      ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+      const t = ac.currentTime + when, o = ac.createOscillator(), g = ac.createGain();
+      o.type = type; o.frequency.value = freq;
+      g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+      o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + dur);
+    } catch(e){}
+  }
+  const sfx = {
+    move: () => blip(330, .06, 'triangle', .05),
+    merge: v => blip(440 + Math.log2(v) * 40, .16, 'sine', .09),
+    win: () => [523, 659, 784, 1046].forEach((f, i) => blip(f, .3, 'triangle', .1, i * .12)),
+    over: () => [392, 330, 262].forEach((f, i) => blip(f, .3, 'sine', .08, i * .15))
+  };
+
+  /* ---------- Tile DOM ---------- */
+  function paint(t){
+    t.el.className = 'tile v' + (t.v > 2048 ? 'big' : t.v) + (t.dying ? ' dying' : '');
+    t.el.firstChild.textContent = t.v;
+    t.el.style.setProperty('--x', t.x); t.el.style.setProperty('--y', t.y);
+  }
+  function addTile(x, y, v, anim){
+    const el = document.createElement('div');
+    el.appendChild(document.createElement('i'));
+    const t = { id: ++uid, v, x, y, el };
+    tilesEl.appendChild(el); paint(t);
+    if (anim) el.classList.add('new');
+    tiles.push(t);
+    return t;
+  }
+  const at = (x, y) => tiles.find(t => !t.dying && t.x === x && t.y === y);
+
+  function spawn(){
+    const free = [];
+    for (let x = 0; x < N; x++) for (let y = 0; y < N; y++) if (!at(x, y)) free.push([x, y]);
+    if (!free.length) return;
+    const [x, y] = free[Math.floor(Math.random() * free.length)];
+    addTile(x, y, Math.random() < .9 ? 2 : 4, true);
+  }
+
+  /* ---------- Core move logic ---------- */
+  // dir: 0 up, 1 right, 2 down, 3 left
+  function move(dir){
+    if (busy || over || (won && !keepGoing)) return;   // wait for the win choice
+    const dx = [0, 1, 0, -1][dir], dy = [-1, 0, 1, 0][dir];
+    const snap = snapshot();
+    const xs = [0, 1, 2, 3], ys = [0, 1, 2, 3];
+    if (dx === 1) xs.reverse(); if (dy === 1) ys.reverse();   // traverse from the far side
+    let moved = false, gained = 0, mergedMax = 0;
+    const mergedIds = new Set();
+
+    for (const x of xs) for (const y of ys) {
+      const t = at(x, y); if (!t) continue;
+      // slide as far as free cells allow
+      let nx = x, ny = y;
+      while (nx + dx >= 0 && nx + dx < N && ny + dy >= 0 && ny + dy < N && !at(nx + dx, ny + dy)) { nx += dx; ny += dy; }
+      const other = (nx + dx >= 0 && nx + dx < N && ny + dy >= 0 && ny + dy < N) ? at(nx + dx, ny + dy) : null;
+      if (other && other.v === t.v && !mergedIds.has(other.id)) {
+        // merge: t slides into 'other', which doubles
+        mergedIds.add(other.id);
+        t.x = other.x; t.y = other.y; t.dying = true;
+        other.v *= 2; gained += other.v; mergedMax = Math.max(mergedMax, other.v);
+        other.pop = true; moved = true;
+        if (other.v === 2048 && !keepGoing) won = true;
+      } else if (nx !== x || ny !== y) { t.x = nx; t.y = ny; moved = true; }
+    }
+    if (!moved) return;
+
+    prev = snap; $('undoBtn').disabled = false;
+    score += gained; if (gained) showPlus(gained);
+    tiles.forEach(t => { paint(t); if (t.pop) { t.pop = false; void t.el.offsetWidth; t.el.classList.add('pop'); } });
+    // remove merged-away tiles once their slide animation finishes
+    busy = true;
+    setTimeout(() => {
+      tiles.filter(t => t.dying).forEach(t => t.el.remove());
+      tiles = tiles.filter(t => !t.dying);
+      spawn(); busy = false;
+      updateHUD();
+      if (mergedMax) sfx.merge(mergedMax); else sfx.move();
+      if (won && !keepGoing) { showOverlay('You Did It! 👑', 'You reached 2048 — absolutely iconic!', true); sfx.win(); }
+      else if (!canMove()) { over = true; showOverlay('Game Over 💔', 'Final score: ' + score, false); sfx.over(); }
+    }, 125);
+  }
+
+  function canMove(){
+    if (tiles.length < 16) return true;
+    return tiles.some(t => [[1,0],[0,1]].some(([a, b]) => { const o = at(t.x + a, t.y + b); return o && o.v === t.v; }));
+  }
+
+  /* ---------- Undo ---------- */
+  const snapshot = () => ({ cells: tiles.map(t => [t.x, t.y, t.v]), score, won });
+  function restore(s){
+    tiles.forEach(t => t.el.remove()); tiles = [];
+    s.cells.forEach(([x, y, v]) => addTile(x, y, v, false));
+    score = s.score; won = s.won; over = false; busy = false;
+    hideOverlay(); updateHUD();
+  }
+  function undo(){
+    if (!prev || busy) return;
+    restore(prev); prev = null; $('undoBtn').disabled = true; blip(260, .12, 'triangle');
+  }
+
+  /* ---------- New game ---------- */
+  function newGame(){
+    tiles.forEach(t => t.el.remove()); tiles = [];
+    score = 0; won = keepGoing = over = busy = false; prev = null;
+    $('undoBtn').disabled = true; hideOverlay();
+    spawn(); spawn(); updateHUD(); blip(660, .15, 'triangle');
+  }
+
+  /* ---------- HUD, messages, overlay ---------- */
+  const MSGS = [
+    [0, "Let's make it fabulous! 💅"], [100, "Look at you go, superstar! ⭐"], [500, "Pink power activated! 💖"],
+    [1000, "Serving serious strategy! 💎"], [2500, "Dreamhouse-level skills! 🏡"],
+    [5000, "Absolutely iconic! 👑"], [10000, "Legendary queen of 2048! 🦋"]
+  ];
+  function updateHUD(){
+    $('score').textContent = score;
+    if (score > best) { best = score; store.set('b2048-best', best); }
+    $('best').textContent = best;
+    $('msg').textContent = [...MSGS].reverse().find(m => score >= m[0])[1];
+  }
+  function showPlus(n){
+    const p = document.createElement('span'); p.className = 'plus'; p.textContent = '+' + n;
+    $('score').parentNode.appendChild(p); setTimeout(() => p.remove(), 700);
+  }
+  function showOverlay(title, text, canKeep){
+    $('ovTitle').textContent = title; $('ovText').textContent = text;
+    $('ovKeep').style.display = canKeep ? '' : 'none';
+    $('overlay').classList.add('show');
+  }
+  const hideOverlay = () => $('overlay').classList.remove('show');
+
+  /* ---------- Input: keyboard ---------- */
+  const KEYS = { ArrowUp:0, w:0, W:0, ArrowRight:1, d:1, D:1, ArrowDown:2, s:2, S:2, ArrowLeft:3, a:3, A:3 };
+  document.addEventListener('keydown', e => {
+    if (e.key in KEYS && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); move(KEYS[e.key]); }
+  });
+
+  /* ---------- Input: swipe (touch) ---------- */
+  let sx, sy;
+  const wrap = $('wrap');
+  wrap.addEventListener('touchstart', e => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+  wrap.addEventListener('touchmove', e => e.preventDefault(), { passive: false });   // stop page scrolling while swiping
+  wrap.addEventListener('touchend', e => {
+    if (sx == null) return;
+    const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
+    sx = null;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
+    move(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0));
+  }, { passive: true });
+
+  /* ---------- Buttons ---------- */
+  $('newBtn').onclick = newGame; $('ovNew').onclick = newGame; $('undoBtn').onclick = undo;
+  $('ovKeep').onclick = () => { keepGoing = true; won = false; hideOverlay(); };
+  function setSound(){ $('soundBtn').textContent = soundOn ? '🔊' : '🔇'; store.set('b2048-sound', soundOn ? '1' : '0'); }
+  $('soundBtn').onclick = () => { soundOn = !soundOn; setSound(); blip(600, .1); };
+  function setTheme(t){ document.body.dataset.theme = t; $('themeBtn').textContent = t === 'dark' ? '🌸' : '🌙'; store.set('b2048-theme', t); }
+  $('themeBtn').onclick = () => setTheme(document.body.dataset.theme === 'dark' ? 'light' : 'dark');
+
+  /* ---------- Floating sparkles, hearts and stars ---------- */
+  (function particles(){
+    const sym = ['💖', '✨', '⭐', '💎', '🎀', '🦋', '💗'];
+    for (let i = 0; i < 22; i++) {
+      const s = document.createElement('span');
+      s.textContent = sym[i % sym.length];
+      s.style.left = Math.random() * 100 + '%';
+      s.style.fontSize = 10 + Math.random() * 20 + 'px';
+      s.style.animationDuration = 12 + Math.random() * 18 + 's';
+      s.style.animationDelay = -Math.random() * 25 + 's';
+      $('fx').appendChild(s);
+    }
+  })();
+
+  /* ---------- Start ---------- */
+  setSound(); setTheme(store.get('b2048-theme', 'light'));
+  newGame();
+})();
+</script>
 </body>
 </html>
